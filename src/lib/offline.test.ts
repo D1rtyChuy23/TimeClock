@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ownSnapshot, withQueued, type QueuedPunch } from "./offline.ts";
 
-const base = { manual: false, late: false, createdBy: "u", inLoc: null, outLoc: null, inLocMiss: null, outLocMiss: null };
+const base = { manual: false, late: false, createdBy: "u", inLoc: null, outLoc: null, inLocMiss: null, outLocMiss: null, editedBy: null, editedByName: null, editedAt: null, origIn: null, origOut: null };
 const closed = { id: 1, userId: "u", clockIn: "2026-11-13T14:00:00Z", clockOut: "2026-11-13T18:00:00Z", ...base };
 const q = (action: "in" | "out", at: string, id = at): QueuedPunch => ({ id, action, at });
 
