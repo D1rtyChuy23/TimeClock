@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   CalendarDays,
   CalendarOff,
@@ -46,7 +54,14 @@ import {
   type QueuedPunch,
 } from "@/lib/offline";
 import { english, errorCopyKey, useI18n, type CopyKey, type Lang } from "@/lib/i18n";
-import { accuracyFeet, fmtCoords, getLocation, mapUrl, type LocationMiss, type PunchLocation } from "@/lib/location";
+import {
+  accuracyFeet,
+  fmtCoords,
+  getLocation,
+  mapUrl,
+  type LocationMiss,
+  type PunchLocation,
+} from "@/lib/location";
 import {
   CLOCK_RULES,
   DEFAULT_RADIUS_M,
@@ -67,7 +82,16 @@ import {
   toCsv,
   type PayReport,
 } from "@/lib/pay-period";
-import { addDays, daysUntil, fmtHms, fmtHours, hoursIn, ptoUsed, selfCheck, weekStart } from "@/lib/time";
+import {
+  addDays,
+  daysUntil,
+  fmtHms,
+  fmtHours,
+  hoursIn,
+  ptoUsed,
+  selfCheck,
+  weekStart,
+} from "@/lib/time";
 import {
   acceptInvite,
   addHoliday,
@@ -90,6 +114,7 @@ import {
   setName,
   setRole,
   togglePunch,
+  updatePunch,
   type ClockResult,
   type Holiday,
   type Invite,
@@ -149,7 +174,9 @@ function useFmtDays(): (n: number) => string {
   const { t } = useI18n();
   return (n) => {
     const r = Math.round(n * 10) / 10;
-    return r === 1 ? t("dayOne") : t("daysN", { n: Number.isInteger(r) ? String(r) : r.toFixed(1) });
+    return r === 1
+      ? t("dayOne")
+      : t("daysN", { n: Number.isInteger(r) ? String(r) : r.toFixed(1) });
   };
 }
 
@@ -203,12 +230,18 @@ function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
 
 export function ClockApp({ userId }: { userId: string }) {
   const { t, lang, setLang } = useI18n();
-  const [{ status, snap: serverSnap }, send] = useReducer(screenReducer, { status: "booting", snap: null });
+  const [{ status, snap: serverSnap }, send] = useReducer(screenReducer, {
+    status: "booting",
+    snap: null,
+  });
   // Punches tapped with no internet, waiting on this device (offline.ts).
   const [queue, setQueue] = useState<QueuedPunch[]>(() => readQueue(userId));
   // What the screen shows: the server's data plus the queued punches, so the button and hours stay right offline.
   const snap = useMemo(
-    () => (serverSnap && queue.length ? { ...serverSnap, punches: withQueued(serverSnap.punches, userId, queue) } : serverSnap),
+    () =>
+      serverSnap && queue.length
+        ? { ...serverSnap, punches: withQueued(serverSnap.punches, userId, queue) }
+        : serverSnap,
     [serverSnap, queue, userId],
   );
   // Server clock minus this device's clock, so a queued punch is stamped in server time.
@@ -253,7 +286,9 @@ export function ClockApp({ userId }: { userId: string }) {
         const saved = readSnapshot(userId);
         if (saved) offset.current = saved.offsetMs;
         // Saved data opens with today's time, not the time it was saved.
-        const restored = saved ? { ...saved.snap, serverNow: new Date(Date.now() + saved.offsetMs).toISOString() } : undefined;
+        const restored = saved
+          ? { ...saved.snap, serverNow: new Date(Date.now() + saved.offsetMs).toISOString() }
+          : undefined;
         send({ type: "FAILED", saved: restored });
       }
     },
@@ -278,7 +313,10 @@ export function ClockApp({ userId }: { userId: string }) {
     const at = new Date(Date.now() + offset.current).toISOString();
     // Remote workers (set by an admin): read where they are. GPS works without internet too.
     const rule: ClockRule = snap?.me.clockRule ?? "anywhere";
-    let place: { loc: PunchLocation | null; locMiss: LocationMiss | null } = { loc: null, locMiss: null };
+    let place: { loc: PunchLocation | null; locMiss: LocationMiss | null } = {
+      loc: null,
+      locMiss: null,
+    };
     if (readsLocation(rule)) {
       setLocating(true);
       const r = await getLocation();
@@ -286,18 +324,33 @@ export function ClockApp({ userId }: { userId: string }) {
       place = r.ok ? { loc: r.loc, locMiss: null } : { loc: null, locMiss: r.miss };
       // On-site rule: no location, or not at a work site, means no punch. Said here with the
       // distance; the server checks the same thing (work-sites.ts) and has the final say.
-      const refusal = rule !== "onsite" ? null : !r.ok ? (r.miss === "denied" ? t("onsiteDenied") : t("onsiteNoFix")) : onsiteRefusal(r.loc);
+      const refusal =
+        rule !== "onsite"
+          ? null
+          : !r.ok
+            ? r.miss === "denied"
+              ? t("onsiteDenied")
+              : t("onsiteNoFix")
+            : onsiteRefusal(r.loc);
       if (refusal) {
-        toast.error(action === "out" ? `${refusal} ${t("onsiteLeftHint")}` : refusal, { duration: 15_000 });
+        toast.error(action === "out" ? `${refusal} ${t("onsiteLeftHint")}` : refusal, {
+          duration: 15_000,
+        });
         saving.current = false;
         setBusy(false);
         return;
       }
-      if (!r.ok) toast.warning(t(r.miss === "denied" ? "locDeniedToast" : "locMissToast"), { duration: 10_000 });
+      if (!r.ok)
+        toast.warning(t(r.miss === "denied" ? "locDeniedToast" : "locMissToast"), {
+          duration: 10_000,
+        });
     }
     const enqueue = () => {
       const item: QueuedPunch = {
-        id: typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`,
+        id:
+          typeof crypto !== "undefined" && "randomUUID" in crypto
+            ? crypto.randomUUID()
+            : `${Date.now()}-${Math.random()}`,
         action,
         at,
         ...(readsLocation(rule) ? place : {}),
@@ -367,7 +420,13 @@ export function ClockApp({ userId }: { userId: string }) {
         try {
           res = await withTimeout(
             togglePunch({
-              data: { targetUserId: "", action: item.action, at: item.at, loc: item.loc ?? null, locMiss: item.locMiss ?? null },
+              data: {
+                targetUserId: "",
+                action: item.action,
+                at: item.at,
+                loc: item.loc ?? null,
+                locMiss: item.locMiss ?? null,
+              },
             }),
             PUNCH_WAIT_MS,
           );
@@ -472,7 +531,9 @@ export function ClockApp({ userId }: { userId: string }) {
   }, [status]);
 
   const sync = syncState({ status, queued: queue.length, sending, refused });
-  const onClock = snap ? snap.punches.some((p) => p.userId === snap.me.userId && !p.clockOut) : false;
+  const onClock = snap
+    ? snap.punches.some((p) => p.userId === snap.me.userId && !p.clockOut)
+    : false;
   // Access machine (clock-machine.ts): waiting for approval or turned off shows only a notice.
   const access = snap?.me.access ?? "active";
   const usable = access === "active";
@@ -501,7 +562,8 @@ export function ClockApp({ userId }: { userId: string }) {
   const badges: Partial<Record<View, number>> = snap
     ? {
         team:
-          snap.pto.filter((p) => p.status === "pending").length + snap.people.filter((p) => p.access === "pending").length,
+          snap.pto.filter((p) => p.status === "pending").length +
+          snap.people.filter((p) => p.access === "pending").length,
         invite: (snap.invites ?? []).length,
       }
     : {};
@@ -556,7 +618,11 @@ export function ClockApp({ userId }: { userId: string }) {
             >
               {lang === "en" ? "ES" : "EN"}
             </button>
-            <div role="group" aria-label={t("language")} className="hidden overflow-hidden rounded-lg border border-bar-ink/30 sm:flex">
+            <div
+              role="group"
+              aria-label={t("language")}
+              className="hidden overflow-hidden rounded-lg border border-bar-ink/30 sm:flex"
+            >
               {(["en", "es"] as const).map((code) => (
                 <button
                   key={code}
@@ -587,18 +653,28 @@ export function ClockApp({ userId }: { userId: string }) {
 
       <div className="mx-auto flex w-full max-w-6xl gap-6 px-4">
         {snap && usable ? (
-          <aside className="sticky top-[76px] hidden w-60 shrink-0 self-start pt-4 md:block" aria-label={t("sections")}>
+          <aside
+            className="sticky top-[76px] hidden w-60 shrink-0 self-start pt-4 md:block"
+            aria-label={t("sections")}
+          >
             <SectionNav view={view} admin={admin} badges={badges} onGo={go} />
           </aside>
         ) : null}
         <main className="w-full min-w-0 max-w-3xl flex-1 pt-4">
           {status === "booting" ? <p className="text-muted">{t("boot")}</p> : null}
           {snap && !usable ? (
-            <section className="panel p-4 sm:p-6" id="access-notice" data-access={access} role="status">
+            <section
+              className="panel p-4 sm:p-6"
+              id="access-notice"
+              data-access={access}
+              role="status"
+            >
               <h1 className="font-display text-[1.75rem] font-bold leading-tight">
                 {access === "pending" ? t("accessPendingTitle") : t("accessBlockedTitle")}
               </h1>
-              <p className="mt-2 text-pretty">{access === "pending" ? t("accessPendingLead") : t("accessBlockedLead")}</p>
+              <p className="mt-2 text-pretty">
+                {access === "pending" ? t("accessPendingLead") : t("accessBlockedLead")}
+              </p>
               <p className="mt-2 text-sm text-muted">{snap.me.email}</p>
               {access === "pending" ? (
                 <button type="button" className={"mt-4 " + solid} onClick={() => void reload()}>
@@ -635,7 +711,12 @@ export function ClockApp({ userId }: { userId: string }) {
                       : t("queuedNoticeN", { n: queue.length })}
               </p>
               {sync === "sending" ? null : (
-                <button type="button" className={ghost} disabled={busy} onClick={() => void reload()}>
+                <button
+                  type="button"
+                  className={ghost}
+                  disabled={busy}
+                  onClick={() => void reload()}
+                >
                   {t("sendNow")}
                 </button>
               )}
@@ -653,7 +734,14 @@ export function ClockApp({ userId }: { userId: string }) {
           ) : null}
           {snap && usable ? (
             view === "timeoff" ? (
-              <PtoPanel snap={snap} now={now} busy={busy} act={act} day={ptoDay} setDay={setPtoDay} />
+              <PtoPanel
+                snap={snap}
+                now={now}
+                busy={busy}
+                act={act}
+                day={ptoDay}
+                setDay={setPtoDay}
+              />
             ) : view === "calendar" ? (
               <TeamCalendar
                 snap={snap}
@@ -683,7 +771,13 @@ export function ClockApp({ userId }: { userId: string }) {
             ) : view === "reports" && admin ? (
               <ReportsPanel now={now} />
             ) : (
-              <Mine snap={snap} now={now} busy={busy} locating={locating} onPunch={(action) => void punch(action)} />
+              <Mine
+                snap={snap}
+                now={now}
+                busy={busy}
+                locating={locating}
+                onPunch={(action) => void punch(action)}
+              />
             )
           ) : null}
         </main>
@@ -725,7 +819,14 @@ function BrandMark() {
     <svg viewBox="0 0 32 32" className="size-8 shrink-0" aria-hidden="true">
       <rect width="32" height="32" rx="8" className="fill-leaf" />
       <circle cx="16" cy="16" r="8" fill="none" strokeWidth="2" className="stroke-leaf-ink" />
-      <path d="M16 11.5V16l3 2" fill="none" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="stroke-leaf-ink" />
+      <path
+        d="M16 11.5V16l3 2"
+        fill="none"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className="stroke-leaf-ink"
+      />
     </svg>
   );
 }
@@ -811,8 +912,20 @@ function MenuDrawer({ onClose, children }: { onClose: () => void; children: Reac
     };
   }, [onClose]);
   return (
-    <div className="fixed inset-0 z-40 md:hidden" role="dialog" aria-modal="true" aria-label={t("sections")} id="menu-drawer">
-      <button type="button" tabIndex={-1} aria-hidden="true" className="absolute inset-0 bg-ink/40" onClick={onClose} />
+    <div
+      className="fixed inset-0 z-40 md:hidden"
+      role="dialog"
+      aria-modal="true"
+      aria-label={t("sections")}
+      id="menu-drawer"
+    >
+      <button
+        type="button"
+        tabIndex={-1}
+        aria-hidden="true"
+        className="absolute inset-0 bg-ink/40"
+        onClick={onClose}
+      />
       <div
         ref={panel}
         className="absolute inset-y-0 left-0 w-72 max-w-[85%] overflow-y-auto border-r-4 border-leaf bg-paper px-3 pb-6 shadow-xl"
@@ -874,29 +987,53 @@ function Mine({
       <section className="panel overflow-hidden" id="timecard">
         <div className="p-4 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-            <p className={"flex items-center gap-2 text-sm font-semibold " + (open ? "text-leaf-text" : "text-muted")}>
+            <p
+              className={
+                "flex items-center gap-2 text-sm font-semibold " +
+                (open ? "text-leaf-text" : "text-muted")
+              }
+            >
               <span
-                className={"size-2.5 shrink-0 rounded-full " + (open ? "live-dot bg-leaf-text text-leaf-text" : "bg-muted")}
+                className={
+                  "size-2.5 shrink-0 rounded-full " +
+                  (open ? "live-dot bg-leaf-text text-leaf-text" : "bg-muted")
+                }
                 aria-hidden="true"
               />
               {open ? t("working") : t("notWorking")}
-              {open ? <span className="font-medium text-muted">{t("since", { time: fmtTime(open.clockIn, lang) })}</span> : null}
+              {open ? (
+                <span className="font-medium text-muted">
+                  {t("since", { time: fmtTime(open.clockIn, lang) })}
+                </span>
+              ) : null}
             </p>
             <p className="text-sm text-muted">
-              {now.toLocaleDateString(locale(lang), { weekday: "long", month: "long", day: "numeric" })}
+              {now.toLocaleDateString(locale(lang), {
+                weekday: "long",
+                month: "long",
+                day: "numeric",
+              })}
             </p>
           </div>
           {/* The punch clock face: the time that will be stamped. */}
-          <p className="mt-3 font-display text-7xl font-bold leading-none tracking-tight tabular-nums sm:text-8xl" id="clock-face">
-            {new Intl.DateTimeFormat(locale(lang), { hour: "numeric", minute: "2-digit" }).formatToParts(now).map((part, n) =>
-              part.type === "dayPeriod" ? (
-                <span key={n} className="ml-1 align-top text-3xl font-semibold text-muted sm:text-4xl">
-                  {part.value.trim()}
-                </span>
-              ) : part.type === "literal" && /^\s+$/.test(part.value) ? null : (
-                <span key={n}>{part.value}</span>
-              ),
-            )}
+          <p
+            className="mt-3 font-display text-7xl font-bold leading-none tracking-tight tabular-nums sm:text-8xl"
+            id="clock-face"
+          >
+            {new Intl.DateTimeFormat(locale(lang), { hour: "numeric", minute: "2-digit" })
+              .formatToParts(now)
+              .map((part, n) =>
+                part.type === "dayPeriod" ? (
+                  <span
+                    key={n}
+                    className="ml-1 align-top text-3xl font-semibold text-muted sm:text-4xl"
+                  >
+                    {part.value.trim()}
+                  </span>
+                ) : part.type === "literal" && /^\s+$/.test(part.value) ? null : (
+                  <span key={n}>{part.value}</span>
+                ),
+              )}
           </p>
           <button
             id="clock-btn"
@@ -914,7 +1051,10 @@ function Mine({
               {open ? t("clockOut") : t("clockIn")}
             </span>
             {locating ? (
-              <span className="mt-2 flex items-center gap-1.5 text-sm font-semibold opacity-90" role="status">
+              <span
+                className="mt-2 flex items-center gap-1.5 text-sm font-semibold opacity-90"
+                role="status"
+              >
                 <MapPin className="size-4" aria-hidden="true" />
                 {t("locating")}
               </span>
@@ -946,10 +1086,17 @@ function Mine({
               ["payPeriod", periodH],
             ] as const
           ).map(([key, value], n) => (
-            <div key={key} className={"px-2 py-3 text-center " + (n > 0 ? "border-l border-dashed border-line" : "")}>
+            <div
+              key={key}
+              className={
+                "px-2 py-3 text-center " + (n > 0 ? "border-l border-dashed border-line" : "")
+              }
+            >
               <dt className="text-xs font-semibold text-muted">{t(key)}</dt>
               <dd className="mt-0.5 flex flex-wrap items-baseline justify-center gap-x-1">
-                <span className="font-display text-3xl font-bold tabular-nums">{fmtHours(value)}</span>
+                <span className="font-display text-3xl font-bold tabular-nums">
+                  {fmtHours(value)}
+                </span>
                 <span className="text-xs font-medium text-muted">{t("hours")}</span>
               </dd>
             </div>
@@ -957,7 +1104,10 @@ function Mine({
         </dl>
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-t border-dashed border-line px-4 py-3 text-sm sm:px-6">
           <p className="text-muted" id="pay-period-note">
-            {t("weekNote", { from: fmtDay(period.firstDay, lang), to: fmtDay(period.lastDay, lang) })}
+            {t("weekNote", {
+              from: fmtDay(period.firstDay, lang),
+              to: fmtDay(period.lastDay, lang),
+            })}
           </p>
           <p className="font-semibold" id="pto-days-left">
             {t("ptoLeft")}: {Math.round(daysLeft * 10) / 10}
@@ -970,7 +1120,7 @@ function Mine({
         {recent.length === 0 ? <p className="mt-2 text-sm text-muted">{t("noShifts")}</p> : null}
         <ul className="ruled mt-2">
           {recent.map((p) => (
-            <ShiftRow key={p.id} punch={p} now={now} lang={lang} />
+            <ShiftRow key={p.id} punch={p} now={now} lang={lang} people={snap.people} />
           ))}
         </ul>
       </section>
@@ -978,7 +1128,17 @@ function Mine({
   );
 }
 
-function ShiftRow({ punch, now, lang }: { punch: Punch; now: Date; lang: Lang }) {
+function ShiftRow({
+  punch,
+  now,
+  lang,
+  people,
+}: {
+  punch: Punch;
+  now: Date;
+  lang: Lang;
+  people: Profile[];
+}) {
   const { t } = useI18n();
   const end = punch.clockOut ? new Date(punch.clockOut) : now;
   const hours = Math.max(0, (end.getTime() - new Date(punch.clockIn).getTime()) / 3_600_000);
@@ -997,15 +1157,108 @@ function ShiftRow({ punch, now, lang }: { punch: Punch; now: Date; lang: Lang })
           </p>
         ) : null}
         {punch.pending || punch.late ? (
-          <p className="mt-1 flex items-center gap-1 text-xs text-muted" data-punch={punch.pending ? "pending" : "late"}>
+          <p
+            className="mt-1 flex items-center gap-1 text-xs text-muted"
+            data-punch={punch.pending ? "pending" : "late"}
+          >
             <CloudOff className="size-3.5" aria-hidden="true" />
             {punch.pending ? t("waitingToSend") : t("sentLate")}
           </p>
         ) : null}
         <PunchPlaces punch={punch} />
+        <EditNote punch={punch} people={people} />
       </div>
       <p className="shrink-0 font-display text-2xl tabular-nums">{fmtHours(hours)}</p>
     </li>
+  );
+}
+
+/** "Changed by Ana · was 8:02 AM – 4:30 PM": shown on a shift an admin edited, to the admin and the employee. */
+function EditNote({ punch, people }: { punch: Punch; people: Profile[] }) {
+  const { t, lang } = useI18n();
+  if (!punch.editedAt || !punch.origIn) return null;
+  const who = people.find((p) => p.userId === punch.editedBy);
+  const name = who ? who.fullName || who.email : punch.editedByName || t("anAdmin");
+  const was = `${fmtWhen(punch.origIn, lang)} – ${punch.origOut ? fmtWhen(punch.origOut, lang) : t("openShift")}`;
+  return (
+    <p className="mt-1 flex items-start gap-1 text-xs text-muted" data-edited={punch.id}>
+      <PenLine className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+      <span>{t("editedNote", { name, was })}</span>
+    </p>
+  );
+}
+
+/** `datetime-local` value (local time, minutes) for an ISO time. */
+function localInput(iso: string): string {
+  const d = new Date(iso);
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+/** Admin: change the clock-in and clock-out times of one shift. */
+function ShiftEditor({
+  punch,
+  busy,
+  act,
+  onDone,
+}: {
+  punch: Punch;
+  busy: boolean;
+  act: Act;
+  onDone: () => void;
+}) {
+  const { t } = useI18n();
+  const [from, setFrom] = useState(() => localInput(punch.clockIn));
+  const [to, setTo] = useState(() => (punch.clockOut ? localInput(punch.clockOut) : ""));
+  const open = !punch.clockOut;
+  return (
+    <form
+      className="w-full space-y-2 rounded-xl border border-line bg-paper-2 p-3"
+      data-shift-editor={punch.id}
+      onSubmit={(e) => {
+        e.preventDefault();
+        const clockIn = new Date(from).toISOString();
+        const clockOut = to ? new Date(to).toISOString() : "";
+        void act(() => updatePunch({ data: { id: punch.id, clockIn, clockOut } }), "saved").then(
+          (ok) => {
+            if (ok) onDone();
+          },
+        );
+      }}
+    >
+      <p className="text-sm font-semibold">{t("editShift")}</p>
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <label className="text-sm font-medium">
+          {t("from")}
+          <input
+            type="datetime-local"
+            required
+            value={from}
+            onChange={(e) => setFrom(e.target.value)}
+            className={field}
+          />
+        </label>
+        <label className="text-sm font-medium">
+          {t("to")}
+          <input
+            type="datetime-local"
+            required={!open}
+            value={to}
+            onChange={(e) => setTo(e.target.value)}
+            className={field}
+          />
+        </label>
+      </div>
+      {open ? <p className="text-sm text-muted">{t("editOpenHint")}</p> : null}
+      <div className="flex flex-wrap gap-2">
+        <button type="submit" className={solid} disabled={busy}>
+          {t("saveChanges")}
+        </button>
+        <button type="button" className={ghost} onClick={onDone}>
+          {t("cancel")}
+        </button>
+      </div>
+    </form>
   );
 }
 
@@ -1020,7 +1273,12 @@ function PunchPlaces({ punch }: { punch: Punch }) {
   return (
     <ul className="mt-1 space-y-0.5 text-xs text-muted">
       {spots.map((x) => (
-        <li key={x.key} className="flex items-center gap-1" data-place={x.key} data-place-status={x.loc ? "pinned" : x.miss}>
+        <li
+          key={x.key}
+          className="flex items-center gap-1"
+          data-place={x.key}
+          data-place-status={x.loc ? "pinned" : x.miss}
+        >
           <MapPin className="size-3.5 shrink-0" aria-hidden="true" />
           {x.loc ? (
             <a
@@ -1059,7 +1317,10 @@ function HolidayBanner({ holidays, now }: { holidays: Holiday[]; now: Date }) {
   const todays = holidays.filter((h) => daysUntil(h.day, now) === 0);
   if (todays.length > 0) {
     return (
-      <p className="flex items-start gap-2 rounded-2xl bg-paper-2 px-4 py-3 text-sm font-semibold text-ink" role="status">
+      <p
+        className="flex items-start gap-2 rounded-2xl bg-paper-2 px-4 py-3 text-sm font-semibold text-ink"
+        role="status"
+      >
         <CalendarOff className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
         {t("todayOff", { name: todays.map(nameOf).join(" · ") })}
       </p>
@@ -1073,7 +1334,10 @@ function HolidayBanner({ holidays, now }: { holidays: Holiday[]; now: Date }) {
   const name = nameOf(next.h);
   const text = next.n === 1 ? t("nextOff1", { name }) : t("nextOff", { name, n: next.n });
   return (
-    <p className="flex items-start gap-2 rounded-2xl bg-paper-2 px-4 py-3 text-sm font-semibold text-ink" role="status">
+    <p
+      className="flex items-start gap-2 rounded-2xl bg-paper-2 px-4 py-3 text-sm font-semibold text-ink"
+      role="status"
+    >
       <CalendarOff className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
       {text}
     </p>
@@ -1124,7 +1388,14 @@ function PtoPanel({
       >
         <label className="block text-sm font-medium">
           {t("day")}
-          <input id="pto-day" type="date" required value={day} onChange={(e) => setDay(e.target.value)} className={field} />
+          <input
+            id="pto-day"
+            type="date"
+            required
+            value={day}
+            onChange={(e) => setDay(e.target.value)}
+            className={field}
+          />
           <span className="mt-1 block text-xs font-normal text-muted">{t("ptoDayNote")}</span>
         </label>
         <label className="block text-sm font-medium">
@@ -1166,7 +1437,9 @@ function PtoPanel({
                       className={solid}
                       disabled={busy}
                       onClick={() =>
-                        void act(() => cancelPto({ data: { id: r.id } }), "removed").then(() => setConfirmId(null))
+                        void act(() => cancelPto({ data: { id: r.id } }), "removed").then(() =>
+                          setConfirmId(null),
+                        )
                       }
                     >
                       {t("confirmCancel")}
@@ -1176,7 +1449,12 @@ function PtoPanel({
                     </button>
                   </div>
                 ) : (
-                  <button type="button" className={ghost} disabled={busy} onClick={() => setConfirmId(r.id)}>
+                  <button
+                    type="button"
+                    className={ghost}
+                    disabled={busy}
+                    onClick={() => setConfirmId(r.id)}
+                  >
                     {t("cancelRequest")}
                   </button>
                 )
@@ -1328,7 +1606,10 @@ function TeamCalendar({
       <div className="mt-4 rounded-xl border border-line bg-paper p-3">
         <p className="text-xs font-semibold text-muted">{t("thisDay")}</p>
         <p className="mt-1 font-medium">{fmtDay(focusDay, lang)}</p>
-        {focusHoliday.length === 0 && focusOff.length === 0 && focusPending.length === 0 && !focusFederalOpen ? (
+        {focusHoliday.length === 0 &&
+        focusOff.length === 0 &&
+        focusPending.length === 0 &&
+        !focusFederalOpen ? (
           <p className="mt-2 text-sm text-muted">{t("nothingDay")}</p>
         ) : null}
         <ul className="mt-2 space-y-2">
@@ -1345,8 +1626,8 @@ function TeamCalendar({
                       className={solid}
                       disabled={busy}
                       onClick={() =>
-                        void act(() => deleteHoliday({ data: { day: h.day } }), "removed").then(() =>
-                          setConfirmHoliday(null),
+                        void act(() => deleteHoliday({ data: { day: h.day } }), "removed").then(
+                          () => setConfirmHoliday(null),
                         )
                       }
                     >
@@ -1379,7 +1660,11 @@ function TeamCalendar({
               confirm={confirmPto === d.id}
               onAsk={() => setConfirmPto(d.id)}
               onKeep={() => setConfirmPto(null)}
-              onCancel={() => void act(() => cancelPto({ data: { id: d.id } }), "removed").then(() => setConfirmPto(null))}
+              onCancel={() =>
+                void act(() => cancelPto({ data: { id: d.id } }), "removed").then(() =>
+                  setConfirmPto(null),
+                )
+              }
             />
           ))}
           {focusPending.map((p) => (
@@ -1387,7 +1672,12 @@ function TeamCalendar({
               <p className="text-sm">
                 {t("you")} · {fmtHours(p.hours)} {t("hours")} · {t("pending")}
               </p>
-              <button type="button" className={ghost} disabled={busy} onClick={() => setConfirmPto(p.id)}>
+              <button
+                type="button"
+                className={ghost}
+                disabled={busy}
+                onClick={() => setConfirmPto(p.id)}
+              >
                 {t("cancelRequest")}
               </button>
             </li>
@@ -1400,7 +1690,9 @@ function TeamCalendar({
               className={solid}
               disabled={busy}
               onClick={() =>
-                void act(() => cancelPto({ data: { id: confirmPto } }), "removed").then(() => setConfirmPto(null))
+                void act(() => cancelPto({ data: { id: confirmPto } }), "removed").then(() =>
+                  setConfirmPto(null),
+                )
               }
             >
               {t("confirmCancel")}
@@ -1418,13 +1710,22 @@ function TeamCalendar({
           {t("requestThisDay")}
         </button>
       </div>
-
     </section>
   );
 }
 
 /** Every day the shop is closed, in one list, plus the federal holiday switches and the form to add a day. */
-function DaysOffPanel({ snap, now, busy, act }: { snap: Snapshot; now: Date; busy: boolean; act: Act }) {
+function DaysOffPanel({
+  snap,
+  now,
+  busy,
+  act,
+}: {
+  snap: Snapshot;
+  now: Date;
+  busy: boolean;
+  act: Act;
+}) {
   const { t, lang } = useI18n();
   const nameOf = useHolidayName();
   const admin = snap.me.role === "admin";
@@ -1449,7 +1750,11 @@ function DaysOffPanel({ snap, now, busy, act }: { snap: Snapshot; now: Date; bus
   };
 
   const row = (h: Holiday, upcomingRow: boolean) => (
-    <li key={h.day} className="flex flex-wrap items-center justify-between gap-3 py-3" data-day-off={h.day}>
+    <li
+      key={h.day}
+      className="flex flex-wrap items-center justify-between gap-3 py-3"
+      data-day-off={h.day}
+    >
       <div className="min-w-0">
         <p className="font-medium">{nameOf(h)}</p>
         <p className="text-sm text-muted">
@@ -1464,7 +1769,11 @@ function DaysOffPanel({ snap, now, busy, act }: { snap: Snapshot; now: Date; bus
               type="button"
               className={solid}
               disabled={busy}
-              onClick={() => void act(() => deleteHoliday({ data: { day: h.day } }), "removed").then(() => setConfirm(null))}
+              onClick={() =>
+                void act(() => deleteHoliday({ data: { day: h.day } }), "removed").then(() =>
+                  setConfirm(null),
+                )
+              }
             >
               {t("delete")}
             </button>
@@ -1485,12 +1794,18 @@ function DaysOffPanel({ snap, now, busy, act }: { snap: Snapshot; now: Date; bus
     <div className="space-y-4">
       <section className="panel p-4 sm:p-6" id="days-off">
         <h2 className="font-display text-[1.75rem] font-bold leading-tight">{t("daysOffTitle")}</h2>
-        <p className="mt-1 text-sm text-pretty text-muted">{admin ? t("daysOffLeadAdmin") : t("daysOffLead")}</p>
-        {upcoming.length === 0 ? <p className="mt-3 text-sm text-muted">{t("daysOffNone")}</p> : null}
+        <p className="mt-1 text-sm text-pretty text-muted">
+          {admin ? t("daysOffLeadAdmin") : t("daysOffLead")}
+        </p>
+        {upcoming.length === 0 ? (
+          <p className="mt-3 text-sm text-muted">{t("daysOffNone")}</p>
+        ) : null}
         <ul className="mt-2 divide-y divide-line">{upcoming.map((h) => row(h, true))}</ul>
         {past.length > 0 ? (
           <details className="mt-3 border-t border-line pt-3">
-            <summary className="cursor-pointer text-sm font-medium text-muted">{t("pastDaysOff", { n: past.length })}</summary>
+            <summary className="cursor-pointer text-sm font-medium text-muted">
+              {t("pastDaysOff", { n: past.length })}
+            </summary>
             <ul className="mt-1 divide-y divide-line">{past.map((h) => row(h, false))}</ul>
           </details>
         ) : null}
@@ -1507,11 +1822,20 @@ function DaysOffPanel({ snap, now, busy, act }: { snap: Snapshot; now: Date; bus
             });
           }}
         >
-          <h2 className="font-display text-[1.75rem] font-bold leading-tight">{t("addDayOffTitle")}</h2>
+          <h2 className="font-display text-[1.75rem] font-bold leading-tight">
+            {t("addDayOffTitle")}
+          </h2>
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="block text-sm font-medium">
               {t("dayOffDate")}
-              <input id="day-off-date" type="date" required value={day} onChange={(e) => setDay(e.target.value)} className={field} />
+              <input
+                id="day-off-date"
+                type="date"
+                required
+                value={day}
+                onChange={(e) => setDay(e.target.value)}
+                className={field}
+              />
             </label>
             <label className="block text-sm font-medium">
               {t("holidayName")}
@@ -1534,17 +1858,31 @@ function DaysOffPanel({ snap, now, busy, act }: { snap: Snapshot; now: Date; bus
 
       <section className="panel p-4 sm:p-6" id="federal-holidays">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="font-display text-[1.75rem] font-bold leading-tight">{t("federalTitle", { year })}</h2>
+          <h2 className="font-display text-[1.75rem] font-bold leading-tight">
+            {t("federalTitle", { year })}
+          </h2>
           <div className="flex shrink-0 gap-2">
-            <button type="button" aria-label={t("prevYear")} className={ghost + " w-11 px-0"} onClick={() => setYear((y) => y - 1)}>
+            <button
+              type="button"
+              aria-label={t("prevYear")}
+              className={ghost + " w-11 px-0"}
+              onClick={() => setYear((y) => y - 1)}
+            >
               <ChevronLeft className="size-5" aria-hidden="true" />
             </button>
-            <button type="button" aria-label={t("nextYear")} className={ghost + " w-11 px-0"} onClick={() => setYear((y) => y + 1)}>
+            <button
+              type="button"
+              aria-label={t("nextYear")}
+              className={ghost + " w-11 px-0"}
+              onClick={() => setYear((y) => y + 1)}
+            >
               <ChevronRight className="size-5" aria-hidden="true" />
             </button>
           </div>
         </div>
-        <p className="mt-1 text-sm text-muted">{admin ? t("federalLeadAdmin") : t("federalLead")}</p>
+        <p className="mt-1 text-sm text-muted">
+          {admin ? t("federalLeadAdmin") : t("federalLead")}
+        </p>
         <ul className="mt-2 divide-y divide-line">
           {federalHolidays(year).map((f) => {
             const closed = isClosed(f.day);
@@ -1575,14 +1913,25 @@ function DaysOffPanel({ snap, now, busy, act }: { snap: Snapshot; now: Date; bus
                     }
                     className={
                       "flex h-11 w-24 shrink-0 items-center gap-2 rounded-full border px-1.5 text-sm font-semibold disabled:opacity-60 " +
-                      (closed ? "flex-row-reverse border-pine bg-pine text-foam" : "border-line bg-paper text-muted")
+                      (closed
+                        ? "flex-row-reverse border-pine bg-pine text-foam"
+                        : "border-line bg-paper text-muted")
                     }
                   >
-                    <span className={"size-7 rounded-full " + (closed ? "bg-foam" : "bg-muted")} aria-hidden="true" />
+                    <span
+                      className={"size-7 rounded-full " + (closed ? "bg-foam" : "bg-muted")}
+                      aria-hidden="true"
+                    />
                     <span className="flex-1 text-center">{label}</span>
                   </button>
                 ) : (
-                  <span className={"shrink-0 text-sm font-semibold " + (closed ? "text-ink" : "text-muted")}>{label}</span>
+                  <span
+                    className={
+                      "shrink-0 text-sm font-semibold " + (closed ? "text-ink" : "text-muted")
+                    }
+                  >
+                    {label}
+                  </span>
                 )}
               </li>
             );
@@ -1648,7 +1997,6 @@ function OffRow({
   );
 }
 
-
 function TeamPanel({
   snap,
   now,
@@ -1665,12 +2013,14 @@ function TeamPanel({
   const pending = snap.pto.filter((p) => p.status === "pending").length;
   const waiting = snap.people.filter((p) => p.access === "pending");
   const off = snap.people.filter((p) => p.access === "blocked");
-  const people = snap.people.filter((p) => p.access === "active").sort((a, b) => {
-    const ao = openIds.has(a.userId) ? 0 : 1;
-    const bo = openIds.has(b.userId) ? 0 : 1;
-    if (ao !== bo) return ao - bo;
-    return (a.fullName || a.email).localeCompare(b.fullName || b.email);
-  });
+  const people = snap.people
+    .filter((p) => p.access === "active")
+    .sort((a, b) => {
+      const ao = openIds.has(a.userId) ? 0 : 1;
+      const bo = openIds.has(b.userId) ? 0 : 1;
+      if (ao !== bo) return ao - bo;
+      return (a.fullName || a.email).localeCompare(b.fullName || b.email);
+    });
 
   return (
     <div className="space-y-3">
@@ -1681,11 +2031,17 @@ function TeamPanel({
       </p>
       {waiting.length > 0 ? (
         <section className="panel p-4 sm:p-6" id="waiting-approval">
-          <h2 className="font-display text-[1.75rem] font-bold leading-tight">{t("waitingTitle")}</h2>
+          <h2 className="font-display text-[1.75rem] font-bold leading-tight">
+            {t("waitingTitle")}
+          </h2>
           <p className="mt-1 text-sm text-pretty text-muted">{t("waitingLead")}</p>
           <ul className="mt-2 divide-y divide-line">
             {waiting.map((p) => (
-              <li key={p.userId} className="flex flex-wrap items-center justify-between gap-3 py-3" data-waiting={p.email}>
+              <li
+                key={p.userId}
+                className="flex flex-wrap items-center justify-between gap-3 py-3"
+                data-waiting={p.email}
+              >
                 <div className="min-w-0">
                   <p className="truncate font-semibold">{p.fullName || p.email}</p>
                   <p className="truncate text-sm text-muted">{p.email}</p>
@@ -1695,7 +2051,12 @@ function TeamPanel({
                     type="button"
                     className={solid}
                     disabled={busy}
-                    onClick={() => void act(() => setAccess({ data: { userId: p.userId, action: "approve" } }), "updated")}
+                    onClick={() =>
+                      void act(
+                        () => setAccess({ data: { userId: p.userId, action: "approve" } }),
+                        "updated",
+                      )
+                    }
                   >
                     {t("approve")}
                   </button>
@@ -1703,7 +2064,12 @@ function TeamPanel({
                     type="button"
                     className={ghost}
                     disabled={busy}
-                    onClick={() => void act(() => setAccess({ data: { userId: p.userId, action: "deny" } }), "updated")}
+                    onClick={() =>
+                      void act(
+                        () => setAccess({ data: { userId: p.userId, action: "deny" } }),
+                        "updated",
+                      )
+                    }
                   >
                     {t("deny")}
                   </button>
@@ -1715,14 +2081,27 @@ function TeamPanel({
       ) : null}
       {people.length <= 1 ? <p className="text-sm text-muted">{t("emptyTeam")}</p> : null}
       {people.map((person) => (
-        <PersonCard key={person.userId} person={person} snap={snap} now={now} busy={busy} act={act} />
+        <PersonCard
+          key={person.userId}
+          person={person}
+          snap={snap}
+          now={now}
+          busy={busy}
+          act={act}
+        />
       ))}
       {off.length > 0 ? (
         <details className="panel p-4 sm:p-6" id="access-off">
-          <summary className="cursor-pointer font-semibold">{t("accessOffTitle", { n: off.length })}</summary>
+          <summary className="cursor-pointer font-semibold">
+            {t("accessOffTitle", { n: off.length })}
+          </summary>
           <ul className="mt-2 divide-y divide-line">
             {off.map((p) => (
-              <li key={p.userId} className="flex flex-wrap items-center justify-between gap-3 py-3" data-access-off={p.email}>
+              <li
+                key={p.userId}
+                className="flex flex-wrap items-center justify-between gap-3 py-3"
+                data-access-off={p.email}
+              >
                 <div className="min-w-0">
                   <p className="truncate font-semibold">{p.fullName || p.email}</p>
                   <p className="truncate text-sm text-muted">{p.email}</p>
@@ -1731,7 +2110,12 @@ function TeamPanel({
                   type="button"
                   className={ghost}
                   disabled={busy}
-                  onClick={() => void act(() => setAccess({ data: { userId: p.userId, action: "restore" } }), "updated")}
+                  onClick={() =>
+                    void act(
+                      () => setAccess({ data: { userId: p.userId, action: "restore" } }),
+                      "updated",
+                    )
+                  }
                 >
                   {t("restoreAccess")}
                 </button>
@@ -1795,7 +2179,9 @@ function ReportsPanel({ now }: { now: Date }) {
   }, [index, attempt]);
 
   const ready = state.status === "ready" && state.index === index ? state : null;
-  const report = ready ? buildPayReport({ ...ready.data, period: payPeriod(index), now: new Date(minute * 60_000) }) : null;
+  const report = ready
+    ? buildPayReport({ ...ready.data, period: payPeriod(index), now: new Date(minute * 60_000) })
+    : null;
   const period = payPeriod(index);
   const sameYear = period.firstDay.slice(0, 4) === period.lastDay.slice(0, 4);
   const longDay = (day: string, withYear = true) =>
@@ -1806,7 +2192,8 @@ function ReportsPanel({ now }: { now: Date }) {
     });
   const names = new Map(report?.rows.map((r) => [r.userId, r]) ?? []);
   const punchById = new Map(ready?.data.punches.map((p) => [p.id, p]) ?? []);
-  const sum = (k: "week1" | "week2" | "ptoDays" | "total") => report?.rows.reduce((a, r) => a + r[k], 0) ?? 0;
+  const sum = (k: "week1" | "week2" | "ptoDays" | "total") =>
+    report?.rows.reduce((a, r) => a + r[k], 0) ?? 0;
   const stamp = (iso: string | null) => {
     if (!iso) return t("stillOpen");
     const d = new Date(iso);
@@ -1818,16 +2205,50 @@ function ReportsPanel({ now }: { now: Date }) {
     const csv =
       kind === "hours"
         ? toCsv(
-            [t("colName"), t("colEmail"), t("colWeek1"), t("colWeek2"), t("colWorked"), t("colPtoDays"), t("colPtoHours"), t("colTotal"), t("colDaysLeft"), t("colMissed")],
-            report.rows.map((r) => [r.name, r.email, r.week1, r.week2, r.worked, r.ptoDays, r.ptoHours, r.total, r.ptoDaysLeft, String(r.missed)]),
+            [
+              t("colName"),
+              t("colEmail"),
+              t("colWeek1"),
+              t("colWeek2"),
+              t("colWorked"),
+              t("colPtoDays"),
+              t("colPtoHours"),
+              t("colTotal"),
+              t("colDaysLeft"),
+              t("colMissed"),
+            ],
+            report.rows.map((r) => [
+              r.name,
+              r.email,
+              r.week1,
+              r.week2,
+              r.worked,
+              r.ptoDays,
+              r.ptoHours,
+              r.total,
+              r.ptoDaysLeft,
+              String(r.missed),
+            ]),
           )
         : toCsv(
-            [t("colName"), t("colEmail"), t("colIn"), t("colOut"), t("colHours"), t("colProblem"), t("colInLoc"), t("colOutLoc")],
+            [
+              t("colName"),
+              t("colEmail"),
+              t("colIn"),
+              t("colOut"),
+              t("colHours"),
+              t("colProblem"),
+              t("colInLoc"),
+              t("colOutLoc"),
+              t("colEdited"),
+            ],
             report.shifts.map((x) => {
               const who = names.get(x.userId);
               const p = punchById.get(x.punchId);
-              const place = (loc: PunchLocation | null | undefined, miss: LocationMiss | null | undefined) =>
-                loc ? fmtCoords(loc) : miss ? t(`locMiss_${miss}`) : "";
+              const place = (
+                loc: PunchLocation | null | undefined,
+                miss: LocationMiss | null | undefined,
+              ) => (loc ? fmtCoords(loc) : miss ? t(`locMiss_${miss}`) : "");
               return [
                 who?.name ?? "",
                 who?.email ?? "",
@@ -1837,6 +2258,7 @@ function ReportsPanel({ now }: { now: Date }) {
                 x.kind ? t(`missed_${x.kind}`) : "",
                 place(p?.inLoc, p?.inLocMiss),
                 place(p?.outLoc, p?.outLocMiss),
+                p?.editedAt ? (names.get(p.editedBy ?? "")?.name ?? t("anAdmin")) : "",
               ];
             }),
           );
@@ -1858,14 +2280,21 @@ function ReportsPanel({ now }: { now: Date }) {
     <section id="reports" data-report-status={ready ? "ready" : state.status} className="space-y-4">
       <div className="panel p-4 sm:p-6">
         <div className="flex items-center justify-between gap-2">
-          <button type="button" className={ghost + " w-11 px-0"} aria-label={t("prevPeriod")} onClick={() => setIndex((i) => i - 1)}>
+          <button
+            type="button"
+            className={ghost + " w-11 px-0"}
+            aria-label={t("prevPeriod")}
+            onClick={() => setIndex((i) => i - 1)}
+          >
             <ChevronLeft className="size-5" aria-hidden="true" />
           </button>
           <div className="min-w-0 text-center">
             <p className="font-display text-2xl font-semibold leading-tight" id="report-period">
               {longDay(period.firstDay, !sameYear)} – {longDay(period.lastDay)}
             </p>
-            <p className="text-sm text-muted">{index === current ? t("currentPeriod") : t("payPeriod")}</p>
+            <p className="text-sm text-muted">
+              {index === current ? t("currentPeriod") : t("payPeriod")}
+            </p>
           </div>
           <button
             type="button"
@@ -1888,12 +2317,18 @@ function ReportsPanel({ now }: { now: Date }) {
       {!report && state.status === "failed" ? (
         <div className="panel p-4 sm:p-6" role="alert">
           <p>{t("reportFailed")}</p>
-          <button type="button" className={solid + " mt-3"} onClick={() => setAttempt((n) => n + 1)}>
+          <button
+            type="button"
+            className={solid + " mt-3"}
+            onClick={() => setAttempt((n) => n + 1)}
+          >
             {t("retry")}
           </button>
         </div>
       ) : null}
-      {!report && state.status === "loading" ? <p className="text-muted">{t("reportLoading")}</p> : null}
+      {!report && state.status === "loading" ? (
+        <p className="text-muted">{t("reportLoading")}</p>
+      ) : null}
 
       {report ? (
         <>
@@ -1901,11 +2336,21 @@ function ReportsPanel({ now }: { now: Date }) {
             <table className="w-full border-collapse text-sm" id="report-table">
               <thead>
                 <tr className="border-b border-line text-left text-xs text-muted">
-                  <th scope="col" className="px-3 py-2 align-bottom font-semibold">{t("colName")}</th>
-                  <th scope="col" className={num + " align-bottom font-semibold"}>{t("colWeek1")}</th>
-                  <th scope="col" className={num + " align-bottom font-semibold"}>{t("colWeek2")}</th>
-                  <th scope="col" className={num + " align-bottom font-semibold"}>{t("colPtoDays")}</th>
-                  <th scope="col" className={num + " align-bottom pr-3 font-semibold text-ink"}>{t("colTotal")}</th>
+                  <th scope="col" className="px-3 py-2 align-bottom font-semibold">
+                    {t("colName")}
+                  </th>
+                  <th scope="col" className={num + " align-bottom font-semibold"}>
+                    {t("colWeek1")}
+                  </th>
+                  <th scope="col" className={num + " align-bottom font-semibold"}>
+                    {t("colWeek2")}
+                  </th>
+                  <th scope="col" className={num + " align-bottom font-semibold"}>
+                    {t("colPtoDays")}
+                  </th>
+                  <th scope="col" className={num + " align-bottom pr-3 font-semibold text-ink"}>
+                    {t("colTotal")}
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -1914,7 +2359,9 @@ function ReportsPanel({ now }: { now: Date }) {
                     <th scope="row" className="px-3 py-2 text-left font-medium">
                       {r.name}
                       {r.missed > 0 ? (
-                        <span className="ml-2 rounded-full bg-paper-2 px-2 py-0.5 text-xs font-semibold text-ink">{r.missed}</span>
+                        <span className="ml-2 rounded-full bg-paper-2 px-2 py-0.5 text-xs font-semibold text-ink">
+                          {r.missed}
+                        </span>
                       ) : null}
                       <span className="block text-xs font-normal text-muted">
                         {t("colDaysLeft")}: {Math.round(r.ptoDaysLeft * 10) / 10}
@@ -1923,13 +2370,17 @@ function ReportsPanel({ now }: { now: Date }) {
                     <td className={num}>{fmtHours(r.week1)}</td>
                     <td className={num}>{fmtHours(r.week2)}</td>
                     <td className={num}>{r.ptoDays ? Math.round(r.ptoDays * 10) / 10 : "–"}</td>
-                    <td className={num + " pr-3 font-semibold"} data-total>{fmtHours(r.total)}</td>
+                    <td className={num + " pr-3 font-semibold"} data-total>
+                      {fmtHours(r.total)}
+                    </td>
                   </tr>
                 ))}
               </tbody>
               <tfoot>
                 <tr className="bg-paper-2 font-semibold">
-                  <th scope="row" className="px-3 py-2 text-left">{t("totalsRow")}</th>
+                  <th scope="row" className="px-3 py-2 text-left">
+                    {t("totalsRow")}
+                  </th>
                   <td className={num}>{fmtHours(sum("week1"))}</td>
                   <td className={num}>{fmtHours(sum("week2"))}</td>
                   <td className={num}>{Math.round(sum("ptoDays") * 10) / 10}</td>
@@ -1940,16 +2391,28 @@ function ReportsPanel({ now }: { now: Date }) {
           </div>
 
           <div className="grid gap-2 sm:grid-cols-2">
-            <button type="button" id="download-hours" className={solid} onClick={() => download("hours")}>
+            <button
+              type="button"
+              id="download-hours"
+              className={solid}
+              onClick={() => download("hours")}
+            >
               {t("downloadHours")}
             </button>
-            <button type="button" id="download-shifts" className={ghost} onClick={() => download("shifts")}>
+            <button
+              type="button"
+              id="download-shifts"
+              className={ghost}
+              onClick={() => download("shifts")}
+            >
               {t("downloadShifts")}
             </button>
           </div>
 
           <div className="panel p-4 sm:p-6" id="missed-punches">
-            <h2 className="font-display text-[1.75rem] font-bold leading-tight">{t("missedTitle")}</h2>
+            <h2 className="font-display text-[1.75rem] font-bold leading-tight">
+              {t("missedTitle")}
+            </h2>
             {report.missed.length === 0 ? (
               <p className="mt-1 text-sm text-muted">{t("missedNone")}</p>
             ) : (
@@ -1959,10 +2422,12 @@ function ReportsPanel({ now }: { now: Date }) {
                   {report.missed.map((m) => (
                     <li key={m.punchId} className="py-3" data-missed={m.kind}>
                       <p className="text-sm font-medium">
-                        {names.get(m.userId)?.name ?? "—"} · {fmtDay(dayKey(new Date(m.clockIn)), lang)}
+                        {names.get(m.userId)?.name ?? "—"} ·{" "}
+                        {fmtDay(dayKey(new Date(m.clockIn)), lang)}
                       </p>
                       <p className="text-sm text-muted">
-                        {fmtTime(m.clockIn, lang)} – {m.clockOut ? fmtTime(m.clockOut, lang) : t("stillOpen")}
+                        {fmtTime(m.clockIn, lang)} –{" "}
+                        {m.clockOut ? fmtTime(m.clockOut, lang) : t("stillOpen")}
                       </p>
                       <p className="text-sm text-ink">{t(`missed_${m.kind}`)}</p>
                     </li>
@@ -1971,26 +2436,43 @@ function ReportsPanel({ now }: { now: Date }) {
               </>
             )}
           </div>
-          <p className="text-xs text-muted">{fmtDays(1)} = {PTO_DAY_HOURS} {t("hours")}</p>
+          <p className="text-xs text-muted">
+            {fmtDays(1)} = {PTO_DAY_HOURS} {t("hours")}
+          </p>
         </>
       ) : null}
     </section>
   );
 }
 
-function InvitePanel({ snap, now, busy, act }: { snap: Snapshot; now: Date; busy: boolean; act: Act }) {
+function InvitePanel({
+  snap,
+  now,
+  busy,
+  act,
+}: {
+  snap: Snapshot;
+  now: Date;
+  busy: boolean;
+  act: Act;
+}) {
   const { t } = useI18n();
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<"employee" | "admin">("employee");
   const invites = snap.invites ?? [];
   const linkFor = (inv: Invite) => `${window.location.origin}/?invite=${inv.token}`;
   const send = (to: string, as: Invite["role"]) =>
-    act(() => createInvite({ data: { email: to, role: as } }), snap.emailReady ? "inviteSent" : "inviteCreated");
+    act(
+      () => createInvite({ data: { email: to, role: as } }),
+      snap.emailReady ? "inviteSent" : "inviteCreated",
+    );
 
   return (
     <section id="invite" className="panel p-4 sm:p-6">
       <h2 className="font-display text-[1.75rem] font-bold leading-tight">{t("inviteTitle")}</h2>
-      <p className="mt-1 text-sm text-pretty text-muted">{snap.emailReady ? t("inviteLead") : t("inviteLeadNoEmail")}</p>
+      <p className="mt-1 text-sm text-pretty text-muted">
+        {snap.emailReady ? t("inviteLead") : t("inviteLeadNoEmail")}
+      </p>
       <form
         className="mt-3 space-y-3"
         onSubmit={(e) => {
@@ -2039,57 +2521,69 @@ function InvitePanel({ snap, now, busy, act }: { snap: Snapshot; now: Date; busy
           <h3 className="mt-5 text-sm font-semibold text-muted">{t("pendingInvites")}</h3>
           <ul className="mt-1 divide-y divide-line">
             {invites.map((inv) => {
-              const expired = inviteState({ acceptedAt: null, expiresAt: inv.expiresAt }, now) === "expired";
+              const expired =
+                inviteState({ acceptedAt: null, expiresAt: inv.expiresAt }, now) === "expired";
               return (
-              <li key={inv.id} className="space-y-2 py-3" data-invite={inv.email}>
-                <p className="truncate text-sm font-medium">
-                  {inv.email}
-                  <span className="ml-2 font-normal text-muted">
-                    {t(inv.role)}
-                    {expired ? ` · ${t("expired")}` : ""}
-                  </span>
-                </p>
-                {/* Always on screen, so the link can be copied by hand where the clipboard is blocked. */}
-                <input
-                  readOnly
-                  aria-label={t("copyLink")}
-                  value={linkFor(inv)}
-                  onFocus={(e) => e.target.select()}
-                  className="h-10 w-full rounded-lg border border-line bg-paper px-2 text-xs text-muted"
-                />
-                <div className="flex flex-wrap gap-2">
-                  {/* Opens the admin's own email app with the invitation already written. Needs no email setup. */}
-                  <a className={solid} data-email-invite href={inviteMailto(inv.email, linkFor(inv))}>
-                    {t("emailIt")}
-                  </a>
-                  <button
-                    type="button"
-                    className={ghost}
-                    onClick={() =>
-                      void navigator.clipboard.writeText(linkFor(inv)).then(
-                        () => toast.success(t("linkCopied")),
-                        () => undefined,
-                      )
-                    }
-                  >
-                    {t("copyLink")}
-                  </button>
-                  {/* Sending again makes a new link, so without email it is only offered to renew an expired one. */}
-                  {snap.emailReady || expired ? (
-                    <button type="button" className={ghost} disabled={busy} onClick={() => void send(inv.email, inv.role)}>
-                      {t("sendAgain")}
+                <li key={inv.id} className="space-y-2 py-3" data-invite={inv.email}>
+                  <p className="truncate text-sm font-medium">
+                    {inv.email}
+                    <span className="ml-2 font-normal text-muted">
+                      {t(inv.role)}
+                      {expired ? ` · ${t("expired")}` : ""}
+                    </span>
+                  </p>
+                  {/* Always on screen, so the link can be copied by hand where the clipboard is blocked. */}
+                  <input
+                    readOnly
+                    aria-label={t("copyLink")}
+                    value={linkFor(inv)}
+                    onFocus={(e) => e.target.select()}
+                    className="h-10 w-full rounded-lg border border-line bg-paper px-2 text-xs text-muted"
+                  />
+                  <div className="flex flex-wrap gap-2">
+                    {/* Opens the admin's own email app with the invitation already written. Needs no email setup. */}
+                    <a
+                      className={solid}
+                      data-email-invite
+                      href={inviteMailto(inv.email, linkFor(inv))}
+                    >
+                      {t("emailIt")}
+                    </a>
+                    <button
+                      type="button"
+                      className={ghost}
+                      onClick={() =>
+                        void navigator.clipboard.writeText(linkFor(inv)).then(
+                          () => toast.success(t("linkCopied")),
+                          () => undefined,
+                        )
+                      }
+                    >
+                      {t("copyLink")}
                     </button>
-                  ) : null}
-                  <button
-                    type="button"
-                    className={ghost}
-                    disabled={busy}
-                    onClick={() => void act(() => removeInvite({ data: { id: inv.id } }), "removed")}
-                  >
-                    {t("remove")}
-                  </button>
-                </div>
-              </li>
+                    {/* Sending again makes a new link, so without email it is only offered to renew an expired one. */}
+                    {snap.emailReady || expired ? (
+                      <button
+                        type="button"
+                        className={ghost}
+                        disabled={busy}
+                        onClick={() => void send(inv.email, inv.role)}
+                      >
+                        {t("sendAgain")}
+                      </button>
+                    ) : null}
+                    <button
+                      type="button"
+                      className={ghost}
+                      disabled={busy}
+                      onClick={() =>
+                        void act(() => removeInvite({ data: { id: inv.id } }), "removed")
+                      }
+                    >
+                      {t("remove")}
+                    </button>
+                  </div>
+                </li>
               );
             })}
           </ul>
@@ -2118,6 +2612,7 @@ function PersonCard({
   const fmtDays = useFmtDays();
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
+  const [editing, setEditing] = useState<number | null>(null);
   const [confirm, setConfirm] = useState<number | null>(null);
   const punches = snap.punches.filter((p) => p.userId === person.userId);
   const onClock = punches.some((p) => !p.clockOut);
@@ -2141,7 +2636,11 @@ function PersonCard({
 
   return (
     <article className="panel p-4 sm:p-6">
-      <button type="button" className="flex w-full items-start justify-between gap-3 text-left" onClick={() => setOpen((v) => !v)}>
+      <button
+        type="button"
+        className="flex w-full items-start justify-between gap-3 text-left"
+        onClick={() => setOpen((v) => !v)}
+      >
         <div className="min-w-0">
           <p className="truncate font-semibold">
             {label}
@@ -2153,7 +2652,9 @@ function PersonCard({
             </p>
           ) : null}
           <p className="mt-1 text-sm text-muted">
-            <span className={onClock ? "font-semibold text-leaf-text" : ""}>{onClock ? t("working") : t("notWorking")}</span>
+            <span className={onClock ? "font-semibold text-leaf-text" : ""}>
+              {onClock ? t("working") : t("notWorking")}
+            </span>
             {" · "}
             {person.role === "admin" ? t("admin") : t("employee")}
             {person.clockRule !== "anywhere" ? ` · ${t(`ruleShort_${person.clockRule}`)}` : ""}
@@ -2177,7 +2678,10 @@ function PersonCard({
             onSubmit={(e) => {
               e.preventDefault();
               if (!nameChanged) return;
-              void act(() => setName({ data: { userId: person.userId, name: nameInput } }), "saved");
+              void act(
+                () => setName({ data: { userId: person.userId, name: nameInput } }),
+                "saved",
+              );
             }}
           >
             <label className="min-w-0 flex-1 text-sm font-medium">
@@ -2198,7 +2702,10 @@ function PersonCard({
           {person.email ? (
             <p className="text-sm">
               <span className="text-muted">{t("email")}: </span>
-              <a href={`mailto:${person.email}`} className="font-medium underline underline-offset-2 [overflow-wrap:anywhere]">
+              <a
+                href={`mailto:${person.email}`}
+                className="font-medium underline underline-offset-2 [overflow-wrap:anywhere]"
+              >
                 {person.email}
               </a>
             </p>
@@ -2209,7 +2716,9 @@ function PersonCard({
                 type="button"
                 className={solid}
                 disabled={busy}
-                onClick={() => void act(() => forceOut({ data: { userId: person.userId } }), "clockedOut")}
+                onClick={() =>
+                  void act(() => forceOut({ data: { userId: person.userId } }), "clockedOut")
+                }
               >
                 {t("forceOut")}
               </button>
@@ -2222,7 +2731,10 @@ function PersonCard({
                 void act(
                   () =>
                     setRole({
-                      data: { userId: person.userId, role: person.role === "admin" ? "employee" : "admin" },
+                      data: {
+                        userId: person.userId,
+                        role: person.role === "admin" ? "employee" : "admin",
+                      },
                     }),
                   "updated",
                 )
@@ -2231,7 +2743,11 @@ function PersonCard({
               {person.role === "admin" ? t("makeEmployee") : t("makeAdmin")}
             </button>
             {you ? null : confirmOff ? (
-              <span className="flex flex-wrap items-center gap-2" role="group" aria-label={t("turnOffAccess")}>
+              <span
+                className="flex flex-wrap items-center gap-2"
+                role="group"
+                aria-label={t("turnOffAccess")}
+              >
                 <span className="text-sm font-medium">{t("turnOffConfirm")}</span>
                 <button
                   type="button"
@@ -2239,9 +2755,10 @@ function PersonCard({
                   data-turn-off={person.userId}
                   disabled={busy}
                   onClick={() =>
-                    void act(() => setAccess({ data: { userId: person.userId, action: "block" } }), "updated").then(() =>
-                      setConfirmOff(false),
-                    )
+                    void act(
+                      () => setAccess({ data: { userId: person.userId, action: "block" } }),
+                      "updated",
+                    ).then(() => setConfirmOff(false))
                   }
                 >
                   {t("turnOffAccess")}
@@ -2251,29 +2768,47 @@ function PersonCard({
                 </button>
               </span>
             ) : (
-              <button type="button" className={ghost} disabled={busy} onClick={() => setConfirmOff(true)}>
+              <button
+                type="button"
+                className={ghost}
+                disabled={busy}
+                onClick={() => setConfirmOff(true)}
+              >
                 {t("turnOffAccess")}
               </button>
             )}
           </div>
 
-          <fieldset className="rounded-xl border border-line px-3 py-3" data-clock-rule={person.userId}>
+          <fieldset
+            className="rounded-xl border border-line px-3 py-3"
+            data-clock-rule={person.userId}
+          >
             <legend className="px-1 text-sm font-semibold">{t("ruleTitle")}</legend>
             <div className="mt-1 space-y-1">
               {CLOCK_RULES.map((rule) => (
-                <label key={rule} className="flex cursor-pointer items-start gap-3 rounded-lg px-1 py-2 hover:bg-paper-2">
+                <label
+                  key={rule}
+                  className="flex cursor-pointer items-start gap-3 rounded-lg px-1 py-2 hover:bg-paper-2"
+                >
                   <input
                     type="radio"
                     name={`rule-${person.userId}`}
                     value={rule}
                     checked={person.clockRule === rule}
                     disabled={busy}
-                    onChange={() => void act(() => setClockRule({ data: { userId: person.userId, rule } }), "updated")}
+                    onChange={() =>
+                      void act(
+                        () => setClockRule({ data: { userId: person.userId, rule } }),
+                        "updated",
+                      )
+                    }
                     className="mt-1 size-5 shrink-0 accent-[var(--color-pine)]"
                   />
                   <span className="min-w-0">
                     <span className="block text-sm font-medium">{t(`rule_${rule}`)}</span>
-                    <span className="block text-sm text-pretty text-muted">{t(`ruleNote_${rule}`)}</span>
+                    <span className="block text-sm text-pretty text-muted">
+                      {t(`ruleNote_${rule}`)}
+                    </span>
                   </span>
                 </label>
               ))}
@@ -2290,7 +2825,8 @@ function PersonCard({
             onSubmit={(e) => {
               e.preventDefault();
               void act(
-                () => setAllowance({ data: { userId: person.userId, days: Number(allowanceInput) } }),
+                () =>
+                  setAllowance({ data: { userId: person.userId, days: Number(allowanceInput) } }),
                 "saved",
               );
             }}
@@ -2333,7 +2869,12 @@ function PersonCard({
                           data-action={a}
                           className={a === "approve" ? solid : ghost}
                           disabled={busy}
-                          onClick={() => void act(() => decidePto({ data: { id: r.id, status: PTO_NEXT[a] } }), "updated")}
+                          onClick={() =>
+                            void act(
+                              () => decidePto({ data: { id: r.id, status: PTO_NEXT[a] } }),
+                              "updated",
+                            )
+                          }
                         >
                           {t(a)}
                         </button>
@@ -2353,7 +2894,10 @@ function PersonCard({
                 e.preventDefault();
                 const clockIn = new Date(from).toISOString();
                 const clockOut = new Date(to).toISOString();
-                void act(() => addPunch({ data: { userId: person.userId, clockIn, clockOut } }), "saved");
+                void act(
+                  () => addPunch({ data: { userId: person.userId, clockIn, clockOut } }),
+                  "saved",
+                );
               }}
             >
               <p className="text-sm font-medium">{t("addShift")}</p>
@@ -2361,11 +2905,23 @@ function PersonCard({
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 <label className="text-sm font-medium">
                   {t("from")}
-                  <input type="datetime-local" required value={from} onChange={(e) => setFrom(e.target.value)} className={field} />
+                  <input
+                    type="datetime-local"
+                    required
+                    value={from}
+                    onChange={(e) => setFrom(e.target.value)}
+                    className={field}
+                  />
                 </label>
                 <label className="text-sm font-medium">
                   {t("to")}
-                  <input type="datetime-local" required value={to} onChange={(e) => setTo(e.target.value)} className={field} />
+                  <input
+                    type="datetime-local"
+                    required
+                    value={to}
+                    onChange={(e) => setTo(e.target.value)}
+                    className={field}
+                  />
                 </label>
               </div>
               <button type="submit" className={solid} disabled={busy}>
@@ -2374,39 +2930,66 @@ function PersonCard({
             </form>
             <ul className="mt-2 divide-y divide-line">
               {punches.map((p) => (
-                <li key={p.id} className="flex items-start justify-between gap-3 py-3">
-                  <div className="min-w-0 text-sm">
-                    <p>
-                      {fmtWhen(p.clockIn, lang)} – {p.clockOut ? fmtWhen(p.clockOut, lang) : t("openShift")}
-                    </p>
-                    {p.manual ? (
-                      <p className="mt-1 flex items-center gap-1 text-xs text-muted">
-                        <PenLine className="size-3.5" aria-hidden="true" />
-                        {t("manual")}
-                      </p>
-                    ) : null}
-                    <PunchPlaces punch={p} />
-                  </div>
-                  {confirm === p.id ? (
-                    <div className="flex gap-2">
-                      <button
-                        type="button"
-                        className={solid}
-                        disabled={busy}
-                        onClick={() =>
-                          void act(() => deletePunch({ data: { id: p.id } }), "removed").then(() => setConfirm(null))
-                        }
-                      >
-                        {t("yesDelete")}
-                      </button>
-                      <button type="button" className={ghost} onClick={() => setConfirm(null)}>
-                        {t("keep")}
-                      </button>
-                    </div>
+                <li
+                  key={p.id}
+                  className="flex flex-wrap items-start justify-between gap-3 py-3"
+                  data-team-shift={p.id}
+                >
+                  {editing === p.id ? (
+                    <ShiftEditor punch={p} busy={busy} act={act} onDone={() => setEditing(null)} />
                   ) : (
-                    <button type="button" className={ghost} onClick={() => setConfirm(p.id)}>
-                      {t("delete")}
-                    </button>
+                    <>
+                      <div className="min-w-0 text-sm">
+                        <p>
+                          {fmtWhen(p.clockIn, lang)} –{" "}
+                          {p.clockOut ? fmtWhen(p.clockOut, lang) : t("openShift")}
+                        </p>
+                        {p.manual ? (
+                          <p className="mt-1 flex items-center gap-1 text-xs text-muted">
+                            <PenLine className="size-3.5" aria-hidden="true" />
+                            {t("manual")}
+                          </p>
+                        ) : null}
+                        <PunchPlaces punch={p} />
+                        <EditNote punch={p} people={snap.people} />
+                      </div>
+                      {confirm === p.id ? (
+                        <div className="flex gap-2">
+                          <button
+                            type="button"
+                            className={solid}
+                            disabled={busy}
+                            onClick={() =>
+                              void act(() => deletePunch({ data: { id: p.id } }), "removed").then(
+                                () => setConfirm(null),
+                              )
+                            }
+                          >
+                            {t("yesDelete")}
+                          </button>
+                          <button type="button" className={ghost} onClick={() => setConfirm(null)}>
+                            {t("keep")}
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="flex gap-2">
+                          <button
+                            type="button"
+                            className={ghost}
+                            data-edit-shift={p.id}
+                            onClick={() => {
+                              setConfirm(null);
+                              setEditing(p.id);
+                            }}
+                          >
+                            {t("edit")}
+                          </button>
+                          <button type="button" className={ghost} onClick={() => setConfirm(p.id)}>
+                            {t("delete")}
+                          </button>
+                        </div>
+                      )}
+                    </>
                   )}
                 </li>
               ))}
@@ -2428,7 +3011,8 @@ function SitesPanel({ snap, busy, act }: { snap: Snapshot; busy: boolean; act: A
   const [confirm, setConfirm] = useState<number | null>(null);
   const point = parseCoords(coords);
   const onsite = snap.people.filter((p) => p.clockRule === "onsite");
-  const feet = (m: number) => RADIUS_CHOICES.find((c) => c.meters === m)?.feet ?? Math.round(m * 3.28084);
+  const feet = (m: number) =>
+    RADIUS_CHOICES.find((c) => c.meters === m)?.feet ?? Math.round(m * 3.28084);
 
   async function findHere() {
     setFinding(true);
@@ -2447,10 +3031,16 @@ function SitesPanel({ snap, busy, act }: { snap: Snapshot; busy: boolean; act: A
       <section className="panel p-4 sm:p-6" id="work-sites">
         <h2 className="font-display text-[1.75rem] font-bold leading-tight">{t("sitesTitle")}</h2>
         <p className="mt-1 text-sm text-pretty text-muted">{t("sitesLead")}</p>
-        {snap.sites.length === 0 ? <p className="mt-3 text-sm font-medium">{t("sitesEmpty")}</p> : null}
+        {snap.sites.length === 0 ? (
+          <p className="mt-3 text-sm font-medium">{t("sitesEmpty")}</p>
+        ) : null}
         <ul className="mt-2 divide-y divide-line">
           {snap.sites.map((site) => (
-            <li key={site.id} className="flex flex-wrap items-center justify-between gap-3 py-3" data-site={site.name}>
+            <li
+              key={site.id}
+              className="flex flex-wrap items-center justify-between gap-3 py-3"
+              data-site={site.name}
+            >
               <div className="min-w-0">
                 <p className="font-semibold">{site.name}</p>
                 <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-sm text-muted">
@@ -2471,7 +3061,11 @@ function SitesPanel({ snap, busy, act }: { snap: Snapshot; busy: boolean; act: A
                     type="button"
                     className={solid}
                     disabled={busy}
-                    onClick={() => void act(() => deleteSite({ data: { id: site.id } }), "removed").then(() => setConfirm(null))}
+                    onClick={() =>
+                      void act(() => deleteSite({ data: { id: site.id } }), "removed").then(() =>
+                        setConfirm(null),
+                      )
+                    }
                   >
                     {t("yesDelete")}
                   </button>
@@ -2500,7 +3094,10 @@ function SitesPanel({ snap, busy, act }: { snap: Snapshot; busy: boolean; act: A
         onSubmit={(e) => {
           e.preventDefault();
           if (!point) return;
-          void act(() => addSite({ data: { name, lat: point.lat, lng: point.lng, radiusM: radius } }), "saved").then(() => {
+          void act(
+            () => addSite({ data: { name, lat: point.lat, lng: point.lng, radiusM: radius } }),
+            "saved",
+          ).then(() => {
             setName("");
             setCoords("");
           });
@@ -2524,7 +3121,13 @@ function SitesPanel({ snap, busy, act }: { snap: Snapshot; busy: boolean; act: A
             {t("siteSpot")}
           </label>
           <div className="mt-1 flex flex-wrap gap-2">
-            <button type="button" id="site-here" className={ghost} disabled={finding} onClick={() => void findHere()}>
+            <button
+              type="button"
+              id="site-here"
+              className={ghost}
+              disabled={finding}
+              onClick={() => void findHere()}
+            >
               <MapPin className="size-4" aria-hidden="true" />
               {finding ? t("locating") : t("siteHere")}
             </button>
@@ -2538,11 +3141,18 @@ function SitesPanel({ snap, busy, act }: { snap: Snapshot; busy: boolean; act: A
             aria-invalid={coords !== "" && !point}
             className={field}
           />
-          <p className="mt-1 text-sm text-pretty text-muted">{coords !== "" && !point ? t("siteCoordsBad") : t("siteSpotHint")}</p>
+          <p className="mt-1 text-sm text-pretty text-muted">
+            {coords !== "" && !point ? t("siteCoordsBad") : t("siteSpotHint")}
+          </p>
         </div>
         <label className="block text-sm font-medium">
           {t("siteRadius")}
-          <select id="site-radius" value={radius} onChange={(e) => setRadius(Number(e.target.value))} className={field}>
+          <select
+            id="site-radius"
+            value={radius}
+            onChange={(e) => setRadius(Number(e.target.value))}
+            className={field}
+          >
             {RADIUS_CHOICES.map((c) => (
               <option key={c.meters} value={c.meters}>
                 {t(`radius_${c.feet}` as CopyKey)}

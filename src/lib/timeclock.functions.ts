@@ -50,6 +50,13 @@ export type Punch = {
   /** Why a remote worker's location is missing, when the device couldn't give one. */
   inLocMiss: LocationMiss | null;
   outLocMiss: LocationMiss | null;
+  /** Set when an admin changed the times (updatePunch): who, when, and what it said before. */
+  editedBy: string | null;
+  /** The admin's name, so an employee (who doesn't see the team list) knows who changed it. */
+  editedByName: string | null;
+  editedAt: string | null;
+  origIn: string | null;
+  origOut: string | null;
   /** Client only: still waiting on this device to be sent. */
   pending?: boolean;
 };
@@ -204,6 +211,11 @@ function mapPunch(row: Record<string, unknown>): Punch {
     outLoc: row.out_lat == null ? null : parseLocation({ lat: row.out_lat, lng: row.out_lng, acc: row.out_acc ?? 0 }),
     inLocMiss: parseMiss(row.in_loc_miss),
     outLocMiss: parseMiss(row.out_loc_miss),
+    editedBy: row.edited_by == null ? null : String(row.edited_by),
+    editedByName: row.edited_by_name == null ? null : String(row.edited_by_name),
+    editedAt: row.edited_at == null ? null : iso(row.edited_at),
+    origIn: row.edited_at == null || row.orig_clock_in == null ? null : iso(row.orig_clock_in),
+    origOut: row.edited_at == null || row.orig_clock_out == null ? null : iso(row.orig_clock_out),
   };
 }
 
@@ -276,7 +288,9 @@ async function snapshot(sql: Sql, userId: string): Promise<Snapshot> {
   const punchRows = admin
     ? await sql<Record<string, unknown>>`
         select id, user_id, clock_in, clock_out, manual, late, created_by,
-          in_lat, in_lng, in_acc, in_loc_miss, out_lat, out_lng, out_acc, out_loc_miss
+          in_lat, in_lng, in_acc, in_loc_miss, out_lat, out_lng, out_acc, out_loc_miss,
+          edited_by, edited_at, orig_clock_in, orig_clock_out,
+          (select coalesce(nullif(pr.full_name, ''), pr.email) from profiles pr where pr.user_id = punches.edited_by) as edited_by_name
         from punches
         where clock_in >= now() - interval '90 days'
            or clock_out is null
@@ -285,7 +299,9 @@ async function snapshot(sql: Sql, userId: string): Promise<Snapshot> {
       `
     : await sql<Record<string, unknown>>`
         select id, user_id, clock_in, clock_out, manual, late, created_by,
-          in_lat, in_lng, in_acc, in_loc_miss, out_lat, out_lng, out_acc, out_loc_miss
+          in_lat, in_lng, in_acc, in_loc_miss, out_lat, out_lng, out_acc, out_loc_miss,
+          edited_by, edited_at, orig_clock_in, orig_clock_out,
+          (select coalesce(nullif(pr.full_name, ''), pr.email) from profiles pr where pr.user_id = punches.edited_by) as edited_by_name
         from punches
         where user_id = ${userId}
           and (
@@ -822,9 +838,75 @@ export const addPunch = createServerFn({ method: "POST" })
       if (end.getTime() > Date.now() + 120_000) throw new Error("future");
       const who = await sql`select user_id from profiles where user_id = ${data.userId}`;
       if (who.length === 0) throw new Error("not_found");
+      await refuseOverlap(sql, data.userId, start, end, null);
       await sql`
         insert into punches (user_id, clock_in, clock_out, manual, created_by)
         values (${data.userId}, ${start.toISOString()}, ${end.toISOString()}, true, ${context.userId})
+      `;
+    });
+  });
+
+/** A shift for this person that shares any time with [start, end), other than `exceptId`. Open shifts run until now. */
+async function refuseOverlap(sql: Sql, userId: string, start: Date, end: Date | null, exceptId: number | null): Promise<void> {
+  const rows = await sql`
+    select id from punches
+    where user_id = ${userId}
+      and (${exceptId}::bigint is null or id <> ${exceptId}::bigint)
+      and clock_in < ${end ? end.toISOString() : "infinity"}::timestamptz
+      and coalesce(clock_out, now()) > ${start.toISOString()}::timestamptz
+    limit 1
+  `;
+  if (rows.length > 0) throw new Error("overlap");
+}
+
+/**
+ * Admin: change the times of a shift. An empty clock-out keeps a shift that is still
+ * open on the clock. The first change keeps the original times for everyone to see.
+ */
+export const updatePunch = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((raw: unknown) => {
+    const o = asRecord(raw);
+    return {
+      id: num(o.id),
+      clockIn: typeof o.clockIn === "string" ? o.clockIn : "",
+      clockOut: typeof o.clockOut === "string" ? o.clockOut : "",
+    };
+  })
+  .handler(async ({ context, data }): Promise<ClockResult> => {
+    return run(context.userId, async (sql) => {
+      const me = await requireAdmin(sql, context.userId);
+      const rows = await sql<Record<string, unknown>>`select user_id, clock_in, clock_out from punches where id = ${data.id}`;
+      const row = rows[0];
+      if (!row) throw new Error("not_found");
+      const start = new Date(data.clockIn);
+      const end = data.clockOut ? new Date(data.clockOut) : null;
+      if (Number.isNaN(start.getTime()) || (end && Number.isNaN(end.getTime()))) throw new Error("bad_range");
+      if (start.getTime() > Date.now() + 120_000) throw new Error("future");
+      if (end) {
+        if (end <= start) throw new Error("bad_range");
+        if (end.getTime() > Date.now() + 120_000) throw new Error("future");
+        if ((end.getTime() - start.getTime()) / 3_600_000 > 16) throw new Error("too_long");
+      } else if (row.clock_out != null) {
+        // Only a shift that is still open may stay open: a finished shift needs a clock-out.
+        throw new Error("bad_range");
+      }
+      const unchanged =
+        new Date(iso(row.clock_in) ?? "").getTime() === start.getTime() &&
+        (row.clock_out == null ? end === null : !!end && new Date(iso(row.clock_out) ?? "").getTime() === end.getTime());
+      if (unchanged) return;
+      const userId = String(row.user_id);
+      await refuseOverlap(sql, userId, start, end, data.id);
+      // In an UPDATE every right-hand side sees the row as it was, so orig_* keep the times from before the first edit.
+      await sql`
+        update punches set
+          orig_clock_in = case when edited_at is null then clock_in else orig_clock_in end,
+          orig_clock_out = case when edited_at is null then clock_out else orig_clock_out end,
+          clock_in = ${start.toISOString()},
+          clock_out = ${end ? end.toISOString() : null},
+          edited_by = ${me.userId},
+          edited_at = now()
+        where id = ${data.id}
       `;
     });
   });
@@ -1013,7 +1095,9 @@ export const loadReport = createServerFn({ method: "POST" })
       `;
       const punches = await sql<Record<string, unknown>>`
         select id, user_id, clock_in, clock_out, manual, late, created_by,
-          in_lat, in_lng, in_acc, in_loc_miss, out_lat, out_lng, out_acc, out_loc_miss from punches
+          in_lat, in_lng, in_acc, in_loc_miss, out_lat, out_lng, out_acc, out_loc_miss,
+          edited_by, edited_at, orig_clock_in, orig_clock_out,
+          (select coalesce(nullif(pr.full_name, ''), pr.email) from profiles pr where pr.user_id = punches.edited_by) as edited_by_name from punches
         where clock_in < ${data.to} and (clock_out is null or clock_out > ${data.from})
         order by clock_in
       `;
