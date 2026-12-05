@@ -777,6 +777,7 @@ export function ClockApp({ userId }: { userId: string }) {
                 busy={busy}
                 locating={locating}
                 onPunch={(action) => void punch(action)}
+                act={act}
               />
             )
           ) : null}
@@ -957,12 +958,14 @@ function Mine({
   busy,
   locating,
   onPunch,
+  act,
 }: {
   snap: Snapshot;
   now: Date;
   busy: boolean;
   locating: boolean;
   onPunch: (action: "in" | "out") => void;
+  act: Act;
 }) {
   const { t, lang } = useI18n();
   const mine = snap.punches.filter((p) => p.userId === snap.me.userId);
@@ -1120,7 +1123,15 @@ function Mine({
         {recent.length === 0 ? <p className="mt-2 text-sm text-muted">{t("noShifts")}</p> : null}
         <ul className="ruled mt-2">
           {recent.map((p) => (
-            <ShiftRow key={p.id} punch={p} now={now} lang={lang} people={snap.people} />
+            <ShiftRow
+              key={p.id}
+              punch={p}
+              now={now}
+              lang={lang}
+              people={snap.people}
+              // Admins can fix their own shifts right here; everyone else's are in Team.
+              edit={snap.me.role === "admin" && !p.pending ? { busy, act } : undefined}
+            />
           ))}
         </ul>
       </section>
@@ -1133,15 +1144,26 @@ function ShiftRow({
   now,
   lang,
   people,
+  edit,
 }: {
   punch: Punch;
   now: Date;
   lang: Lang;
   people: Profile[];
+  /** Given for admins: shows Edit on the row. */
+  edit?: { busy: boolean; act: Act };
 }) {
   const { t } = useI18n();
+  const [editing, setEditing] = useState(false);
   const end = punch.clockOut ? new Date(punch.clockOut) : now;
   const hours = Math.max(0, (end.getTime() - new Date(punch.clockIn).getTime()) / 3_600_000);
+  if (edit && editing) {
+    return (
+      <li className="py-3">
+        <ShiftEditor punch={punch} busy={edit.busy} act={edit.act} onDone={() => setEditing(false)} />
+      </li>
+    );
+  }
   return (
     <li className="flex items-start justify-between gap-3 py-3">
       <div className="min-w-0">
@@ -1167,6 +1189,16 @@ function ShiftRow({
         ) : null}
         <PunchPlaces punch={punch} />
         <EditNote punch={punch} people={people} />
+        {edit ? (
+          <button
+            type="button"
+            className="mt-1 text-sm font-semibold underline underline-offset-2"
+            data-edit-shift={punch.id}
+            onClick={() => setEditing(true)}
+          >
+            {t("edit")}
+          </button>
+        ) : null}
       </div>
       <p className="shrink-0 font-display text-2xl tabular-nums">{fmtHours(hours)}</p>
     </li>
@@ -1249,7 +1281,7 @@ function ShiftEditor({
           />
         </label>
       </div>
-      {open ? <p className="text-sm text-muted">{t("editOpenHint")}</p> : null}
+      <p className="text-sm text-muted">{open ? `${t("editOpenHint")} ${t("editFutureHint")}` : t("editFutureHint")}</p>
       <div className="flex flex-wrap gap-2">
         <button type="submit" className={solid} disabled={busy}>
           {t("saveChanges")}
